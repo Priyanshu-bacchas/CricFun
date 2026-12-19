@@ -223,7 +223,7 @@ function ball(x,y,z,glow){
 function bat(hx,hy,ang){g.save();g.lineCap='round';g.strokeStyle='#5a3a1a';g.lineWidth=5;g.beginPath();g.moveTo(hx,hy);g.lineTo(hx+Math.cos(ang)*16,hy+Math.sin(ang)*16);g.stroke();
  g.strokeStyle='#e8bb6a';g.lineWidth=11;g.beginPath();g.moveTo(hx+Math.cos(ang)*16,hy+Math.sin(ang)*16);g.lineTo(hx+Math.cos(ang)*64,hy+Math.sin(ang)*64);g.stroke();g.restore()}
 /* ---------- plan a shot for loop n ---------- */
-let cacheN=-1,S=null;
+let cacheN=null,S=null;
 function plan(n){
  const six=n%2===1;
  const dirs=[PI-.3,PI+.35,PI-.95,PI+.9,PI-1.6,PI+1.55];
@@ -301,7 +301,7 @@ function scene(n,t,el){
  if(fa>0){g.fillStyle='rgba(5,11,33,'+fa+')';g.fillRect(0,0,W,H)}
 }
 const t0=performance.now(),AT=new URLSearchParams(location.search).get('at');
-function frame(now){const el=AT!==null?+AT:(now-t0)/1000,n=Math.floor(el/LOOP);scene(n,el-n*LOOP,el);if(AT===null)requestAnimationFrame(frame)}
+function frame(now){const el=Math.max(0,AT!==null?+AT:(now-t0)/1000),n=Math.floor(el/LOOP);try{scene(n,el-n*LOOP,el)}catch(e){console.error(e)}if(AT===null)requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 })();
 </script>
