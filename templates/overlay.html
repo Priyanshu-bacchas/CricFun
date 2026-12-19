@@ -61,7 +61,6 @@ body.preview{background:linear-gradient(180deg,#5f7f3a,#3f6b2b 55%,#2d5420)}
 .st{height:50px;display:flex;align-items:center;justify-content:center;font-size:25px;background:#0006;border-top:2px solid #ffffff22;white-space:nowrap;overflow:hidden}
 .center{left:24px;top:344px;width:1872px;height:434px;border:3px solid #a832ff;border-radius:14px;overflow:hidden;background:#0d2a1c;box-shadow:0 0 22px #b52bffaa,0 0 34px #087dff66}
 .center img,.center video{width:100%;height:100%;object-fit:cover;object-position:50% 62%;display:block}
-.center canvas{width:100%;height:100%;display:block}
 .center.off,.center [hidden]{display:none}
 /* ---------- FOOTER ---------- */
 .foot{left:24px;top:1040px;width:1872px;height:34px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:0 20px;background:#050b21e6;border-radius:8px;font-size:19px;white-space:nowrap;overflow:hidden}
@@ -89,7 +88,7 @@ body.preview{background:linear-gradient(180deg,#5f7f3a,#3f6b2b 55%,#2d5420)}
 
  <section class="abs recent"><span class="lab">RECENT</span><div class="groups" id="groups"><span class="ball">--</span></div></section>
 
- <section class="abs center" id="center"><canvas id="actionCanvas" width="2808" height="651"></canvas><video id="actionVideo" autoplay muted loop playsinline hidden></video></section>
+ <section class="abs center" id="center"><img id="actionGif" alt="" src="https://raw.githubusercontent.com/Priyanshu-bacchas/CricFun/main/Animated%20Cricket%20Match%20Sequence.gif"><video id="actionVideo" autoplay muted loop playsinline hidden></video></section>
 
  <section class="abs cards">
   <div class="card"><div class="photo"><img id="bat1photo" hidden alt=""></div><div class="cbody"><div class="tag"><img id="bat1flag" hidden alt="">BATTER</div><div class="nm" id="bat1">Waiting for data</div><div class="fig" id="bat1score"><span>--</span></div><div class="st" id="bat1sub">4s: -- &nbsp; 6s: -- &nbsp; SR: --</div></div></div>
@@ -155,154 +154,11 @@ function render(data,cfg){
  const ovn=parseInt(String(o1??'').split('.')[0],10),overNo=isNaN(ovn)?0:ovn+1;
  renderBalls(cfg.this_over||val(mini,['recentOvsStats','recentOvers','recentBalls']),cfg.recent_overs||val(mini,['recentOvers']),overNo);
  // centre animation: admin can use own video (center_video_url) or hide it (animation_enabled=false)
- const cv=$('actionVideo'),cg=$('actionCanvas'),ce=$('center');
+ const cv=$('actionVideo'),cg=$('actionGif'),ce=$('center');
  if(cfg.center_video_url&&cv.dataset.u!==cfg.center_video_url){cv.dataset.u=cfg.center_video_url;cv.src=cfg.center_video_url;cv.hidden=false;cg.hidden=true;cv.play().catch(()=>{})}
  ce.classList.toggle('off',String(cfg.animation_enabled).toLowerCase()==='false');
 }
 async function refresh(){try{const r=await fetch('/api/overlay-data/'+encodeURIComponent(matchId),{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Score feed unavailable');let cfg={};try{const c=await fetch('/api/admin-config/'+encodeURIComponent(matchId),{cache:'no-store'});if(c.ok)cfg=await c.json()}catch(e){}render(d,cfg)}catch(e){text('need','FEED: '+e.message)}}
 refresh();setInterval(refresh,3000);
-</script>
-<script>
-// ===== CricFun centre animation: bowler -> shot -> boundary -> fielder chase (canvas, loops forever) =====
-(function(){
-const cv=document.getElementById('actionCanvas');if(!cv)return;
-const W=1872,H=434,SC=1.5;cv.width=W*SC;cv.height=H*SC;
-const g=cv.getContext('2d');
-const CX=W/2,CY=H/2+8,RX=850,RY=172,LOOP=9.5,TAU=Math.PI*2,PI=Math.PI;
-const cl=s=>s<0?0:s>1?1:s,outQ=s=>1-Math.pow(1-cl(s),2),inQ=s=>cl(s)*cl(s),inOut=s=>{s=cl(s);return s<.5?2*s*s:1-Math.pow(-2*s+2,2)/2};
-const lerp=(a,b,s)=>a+(b-a)*s;
-const lerpAng=(a,b,s)=>{const d=((b-a+3*PI)%TAU)-PI;return a+d*s};
-/* ---------- static background (crowd, boards, grass, pitch) ---------- */
-const bg=document.createElement('canvas');bg.width=W*SC;bg.height=H*SC;
-(function(){
- const c=bg.getContext('2d');c.scale(SC,SC);
- c.fillStyle='#091022';c.fillRect(0,0,W,H);
- let seed=11;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;
- const cols=['#c43d4b','#2d5fe0','#f2f2f2','#f3c13a','#7a3fd1','#2a3a78','#e07a2b'];
- for(let i=0;i<6500;i++){const x=r()*W,y=r()*H,ex=(x-CX)/(RX+26),ey=(y-CY)/(RY+20);if(ex*ex+ey*ey<1)continue;c.globalAlpha=.5+r()*.45;c.fillStyle=cols[(r()*cols.length)|0];c.beginPath();c.arc(x,y,2+r()*1.8,0,TAU);c.fill()}
- c.globalAlpha=1;
- c.lineWidth=14;c.strokeStyle='#0b2f8f';c.beginPath();c.ellipse(CX,CY,RX+16,RY+12,0,0,TAU);c.stroke();
- c.lineWidth=3;c.strokeStyle='#ffd23f';c.setLineDash([46,30]);c.beginPath();c.ellipse(CX,CY,RX+16,RY+12,0,0,TAU);c.stroke();c.setLineDash([]);
- c.save();c.beginPath();c.ellipse(CX,CY,RX,RY,0,0,TAU);c.clip();
- const gr=c.createRadialGradient(CX,CY,40,CX,CY,RX);gr.addColorStop(0,'#44a04c');gr.addColorStop(1,'#2a7a36');c.fillStyle=gr;c.fillRect(0,0,W,H);
- for(let x=CX-RX;x<CX+RX;x+=90){if(Math.round((x-CX)/90)%2===0){c.fillStyle='rgba(255,255,255,.07)';c.fillRect(x,0,90,H)}}
- c.restore();
- c.setLineDash([10,12]);c.lineWidth=2;c.strokeStyle='rgba(255,255,255,.45)';c.beginPath();c.ellipse(CX,CY,RX*.52,RY*.52,0,0,TAU);c.stroke();c.setLineDash([]);
- c.lineWidth=5;c.strokeStyle='#fff';c.beginPath();c.ellipse(CX,CY,RX,RY,0,0,TAU);c.stroke();
- const pg=c.createLinearGradient(0,CY-30,0,CY+30);pg.addColorStop(0,'#d6bf8a');pg.addColorStop(1,'#bda26b');
- c.fillStyle=pg;c.fillRect(CX-230,CY-30,460,60);
- c.strokeStyle='rgba(255,255,255,.9)';c.lineWidth=2.5;
- for(const x of [CX-155,CX+155]){c.beginPath();c.moveTo(x,CY-44);c.lineTo(x,CY+44);c.stroke()}
- for(const [a,b] of [[CX-155,CX-205],[CX+155,CX+205]])for(const y of [CY-27,CY+27]){c.beginPath();c.moveTo(a,y);c.lineTo(b,y);c.stroke()}
- for(const x of [CX-190,CX+190])for(let k=-1;k<=1;k++){c.fillStyle='#f4ead0';c.beginPath();c.arc(x,CY+k*6,2.4,0,TAU);c.fill()}
-})();
-/* ---------- helpers ---------- */
-const FLD=[[-610,-60],[-470,105],[-300,-120],[-120,135],[60,-135],[280,-125],[470,40],[620,-45]].map(p=>[CX+p[0],CY+p[1]]);
-const P={x:CX+136,y:CY+8};            // contact point
-const REL={x:CX-158,y:CY-12};         // release point
-function person(x,y,a,col,o){o=o||{};
- g.save();g.translate(x,y);g.scale(1.9,1.9);
- g.fillStyle='rgba(0,0,0,.28)';g.beginPath();g.ellipse(3,6,14,9,0,0,TAU);g.fill();
- const fa=Math.cos(a),fb=Math.sin(a),ph=o.run||0;
- g.fillStyle='#10141f';
- for(const sg of [-1,1]){const off=Math.sin(ph)*sg*(o.run?8:0);g.beginPath();g.ellipse(fa*off-fb*sg*5,fb*off+fa*sg*5,5.5,3.4,a,0,TAU);g.fill()}
- g.rotate(a);
- g.fillStyle=col;g.beginPath();g.ellipse(0,0,8.5,15.5,0,0,TAU);g.fill();
- g.fillStyle='rgba(255,255,255,.28)';g.fillRect(-8,-1.2,16,2.4);
- g.fillStyle='#e0b48a';g.beginPath();g.arc(1.5,0,6.4,0,TAU);g.fill();
- g.fillStyle=o.cap||'#fff';g.beginPath();g.arc(0,0,6.8,PI/2,PI*1.5);g.closePath();g.fill();
- g.restore();
-}
-function ball(x,y,z,glow){
- g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(x+1,y+4,8,4.5,0,0,TAU);g.fill();
- const by=y-z*.7,r=(5+z*.035)*1.7;
- if(glow){const gg=g.createRadialGradient(x,by,0,x,by,r*3.2);gg.addColorStop(0,'rgba(255,255,255,.55)');gg.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gg;g.beginPath();g.arc(x,by,r*3.2,0,TAU);g.fill()}
- g.fillStyle='#e0303f';g.beginPath();g.arc(x,by,r,0,TAU);g.fill();
- g.strokeStyle='#fff';g.lineWidth=1.2;g.beginPath();g.arc(x,by,r*.62,.4,2.6);g.stroke();
-}
-function bat(hx,hy,ang){g.save();g.lineCap='round';g.strokeStyle='#5a3a1a';g.lineWidth=5;g.beginPath();g.moveTo(hx,hy);g.lineTo(hx+Math.cos(ang)*16,hy+Math.sin(ang)*16);g.stroke();
- g.strokeStyle='#e8bb6a';g.lineWidth=11;g.beginPath();g.moveTo(hx+Math.cos(ang)*16,hy+Math.sin(ang)*16);g.lineTo(hx+Math.cos(ang)*64,hy+Math.sin(ang)*64);g.stroke();g.restore()}
-/* ---------- plan a shot for loop n ---------- */
-let cacheN=null,S=null;
-function plan(n){
- const six=n%2===1;
- const dirs=[PI-.3,PI+.35,PI-.95,PI+.9,PI-1.6,PI+1.55];
- const th=dirs[(n*5+(n>>1))%dirs.length];
- const dx=Math.cos(th),dy=Math.sin(th);
- const ox=(P.x-CX),oy=(P.y-CY);
- const a=(dx/RX)**2+(dy/RY)**2,b=2*(ox*dx/RX**2+oy*dy/RY**2),c=(ox/RX)**2+(oy/RY)**2-1;
- const tt=(-b+Math.sqrt(b*b-4*a*c))/(2*a);
- const B={x:P.x+dx*tt,y:P.y+dy*tt};
- const E={x:B.x+dx*(six?75:24),y:B.y+dy*(six?75:24)};
- const order=FLD.map((f,i)=>[i,Math.hypot(f[0]-B.x,f[1]-B.y)]).sort((p,q)=>p[1]-q[1]);
- return {six,th,dx,dy,B,E,c1:order[0][0],c2:order[1][0]};
-}
-function ballAt(t,rel,hit,D){
- if(t<hit){const s=(t-rel)/(hit-rel);const z=s<.6?26*Math.pow(1-s/.6,.8):12*(s-.6)/.4;return [lerp(REL.x,P.x,s),lerp(REL.y,P.y,s),z]}
- const s=cl((t-hit)/D);
- if(S.six){return [lerp(P.x,S.E.x,s),lerp(P.y,S.E.y,s),Math.sin(PI*s)*72+10*(1-s)]}
- const u=1-Math.pow(1-s,1.7);return [lerp(P.x,S.E.x,u),lerp(P.y,S.E.y,u),Math.abs(Math.sin(s*15))*9*(1-s)]
-}
-/* ---------- one frame ---------- */
-function scene(n,t,el){
- if(n!==cacheN){cacheN=n;S=plan(n)}
- g.setTransform(SC,0,0,SC,0,0);
- g.drawImage(bg,0,0,W,H);
- const run0=.6,rel=2.4,hit=3.0,D=S.six?2.1:1.7,ct=hit+D*.85,celeb=2.4;
- // umpire + keeper
- person(CX-228,CY-50,PI/2,'#23262e',{cap:'#fff'});
- person(CX+250,CY,PI,'#2160ff',{cap:'#fff'});
- // fielders
- FLD.forEach((f,i)=>{
-  let x=f[0]+Math.sin(el*1.3+i*2)*3,y=f[1]+Math.cos(el*1.1+i)*2.5,a=Math.atan2(P.y-y,P.x-x),run=0;
-  if(t>=hit+.12&&(i===S.c1||i===S.c2)){
-   const k=i===S.c1?1:.4,s=inOut((t-hit-.12)/(D*1.05));
-   const tx=lerp(f[0],S.B.x+S.dx*8,k*(S.six?.45:1)),ty=lerp(f[1],S.B.y+S.dy*8,k*(S.six?.45:1));
-   x=lerp(f[0],tx,s);y=lerp(f[1],ty,s);
-   a=Math.atan2(ty-f[1],tx-f[0]);if(s<1&&!(S.six&&s>.9))run=el*17;
-  }
-  person(x,y,a,'#2160ff',{cap:'#fff',run});
- });
- // bowler
- let bx,by,brun=0,ba=0;
- if(t<run0){bx=CX-470;by=CY+34}
- else if(t<rel){const s=(t-run0)/(rel-run0);bx=lerp(CX-470,CX-165,Math.pow(s,1.25));by=lerp(CY+34,CY-4,s);brun=el*17}
- else{const s=outQ((t-rel)/.8);bx=CX-165+40*s;by=CY-4+12*s;brun=s<.95?el*12:0}
- person(bx,by,ba,'#2160ff',{cap:'#fff',run:brun});
- if(t<rel)ball(bx+18,by-18,0,false);
- // batsman
- const bwx=CX+176,bwy=CY+9;
- const sg=Math.sin(S.th)>0?1:-1;
- let facing=PI,batA=PI-.15*sg;
- if(t>=hit)facing=lerpAng(PI,S.th,outQ((t-hit)/.6));
- if(t>2.45&&t<2.75)batA=lerp(PI-.15*sg,PI-sg*1.25,inOut((t-2.45)/.3));
- else if(t>=2.75&&t<3.25)batA=lerp(PI-sg*1.25,PI+sg*1.25,inOut((t-2.75)/.5));
- else if(t>=3.25)batA=lerp(PI+sg*1.25,PI+sg*.3,inOut((t-3.25)/.8));
- person(bwx,bwy,facing,'#d63342',{cap:'#ffd23f'});
- bat(bwx+Math.cos(facing)*18,bwy+Math.sin(facing)*18,batA);
- // ball
- if(t>=rel){
-  const [x,y,z]=ballAt(t,rel,hit,D);
-  if(t>=hit){for(let k=10;k>=1;k--){const q=ballAt(Math.max(hit,t-k*.03),rel,hit,D);g.globalAlpha=(1-k/11)*.35;g.fillStyle='#fff';g.beginPath();g.arc(q[0],q[1]-q[2]*.7,6*(1-k/12),0,TAU);g.fill()}g.globalAlpha=1}
-  ball(x,y,z,t>=hit);
- }
- // FOUR / SIX popup + camera flashes
- if(t>=ct&&t<ct+celeb){
-  const s=t-ct,al=Math.min(1,s/.15)*Math.min(1,(ct+celeb-t)/.4),sc=1+.5*Math.pow(Math.max(0,1-s*4),2);
-  g.save();g.globalAlpha=al;
-  for(let i=0;i<26;i++){const q=(Math.sin((i+1)*91.7+Math.floor(el*9)*13.1)*43758.5)%1,q2=(Math.sin((i+3)*57.3+Math.floor(el*9)*7.7)*12345.6)%1;const fx=Math.abs(q)*W,fy=Math.abs(q2)*H;const ex=(fx-CX)/(RX+26),ey=(fy-CY)/(RY+20);if(ex*ex+ey*ey>1){g.fillStyle='#fff';g.beginPath();g.arc(fx,fy,3.5,0,TAU);g.fill()}}
-  g.translate(CX,CY);g.scale(sc,sc);g.font='italic 900 150px "Arial Black",Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';
-  const txt=S.six?'SIX!':'FOUR!';g.lineJoin='round';g.lineWidth=14;g.strokeStyle='#06123a';g.strokeText(txt,0,0);
-  g.shadowColor=S.six?'#35e06b':'#ff9d2e';g.shadowBlur=34;g.fillStyle=S.six?'#35e06b':'#ffb040';g.fillText(txt,0,0);
-  g.restore();
- }
- // fade at loop ends
- const fa=t<.4?1-t/.4:t>LOOP-.5?(t-(LOOP-.5))/.5:0;
- if(fa>0){g.fillStyle='rgba(5,11,33,'+fa+')';g.fillRect(0,0,W,H)}
-}
-const t0=performance.now(),AT=new URLSearchParams(location.search).get('at');
-function frame(now){const el=Math.max(0,AT!==null?+AT:(now-t0)/1000),n=Math.floor(el/LOOP);try{scene(n,el-n*LOOP,el)}catch(e){console.error(e)}if(AT===null)requestAnimationFrame(frame)}
-requestAnimationFrame(frame);
-})();
 </script>
 </body></html>
