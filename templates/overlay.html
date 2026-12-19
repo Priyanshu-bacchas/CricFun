@@ -59,6 +59,9 @@ body.preview{background:linear-gradient(180deg,#5f7f3a,#3f6b2b 55%,#2d5420)}
 .fig{flex:1;display:flex;align-items:center;justify-content:center;gap:14px;font-size:84px;font-style:italic;line-height:1;white-space:nowrap}
 .fig .b{font-size:40px;color:var(--gold)}
 .st{height:50px;display:flex;align-items:center;justify-content:center;font-size:25px;background:#0006;border-top:2px solid #ffffff22;white-space:nowrap;overflow:hidden}
+.center{left:24px;top:344px;width:1872px;height:434px;border:3px solid #a832ff;border-radius:14px;overflow:hidden;background:#0d2a1c;box-shadow:0 0 22px #b52bffaa,0 0 34px #087dff66}
+.center img,.center video{width:100%;height:100%;object-fit:cover;object-position:50% 62%;display:block}
+.center.off,.center [hidden]{display:none}
 /* ---------- FOOTER ---------- */
 .foot{left:24px;top:1040px;width:1872px;height:34px;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:0 20px;background:#050b21e6;border-radius:8px;font-size:19px;white-space:nowrap;overflow:hidden}
 .foot b{color:var(--gold)}
@@ -85,7 +88,7 @@ body.preview{background:linear-gradient(180deg,#5f7f3a,#3f6b2b 55%,#2d5420)}
 
  <section class="abs recent"><span class="lab">RECENT</span><div class="groups" id="groups"><span class="ball">--</span></div></section>
 
- <!-- middle area is intentionally empty/transparent: OBS shows the live match video here -->
+ <section class="abs center" id="center"><img id="actionGif" alt="" src="https://raw.githubusercontent.com/Priyanshu-bacchas/CricFun/main/Animated%20Cricket%20Match%20Sequence.gif"><video id="actionVideo" autoplay muted loop playsinline hidden></video></section>
 
  <section class="abs cards">
   <div class="card"><div class="photo"><img id="bat1photo" hidden alt=""></div><div class="cbody"><div class="tag"><img id="bat1flag" hidden alt="">BATTER</div><div class="nm" id="bat1">Waiting for data</div><div class="fig" id="bat1score"><span>--</span></div><div class="st" id="bat1sub">4s: -- &nbsp; 6s: -- &nbsp; SR: --</div></div></div>
@@ -150,6 +153,10 @@ function render(data,cfg){
  text('boundaries','4s '+(val(mini,['total4s','fours'])??'--')+' | 6s '+(val(mini,['total6s','sixes'])??'--'));
  const ovn=parseInt(String(o1??'').split('.')[0],10),overNo=isNaN(ovn)?0:ovn+1;
  renderBalls(cfg.this_over||val(mini,['recentOvsStats','recentOvers','recentBalls']),cfg.recent_overs||val(mini,['recentOvers']),overNo);
+ // centre animation: admin can use own video (center_video_url) or hide it (animation_enabled=false)
+ const cv=$('actionVideo'),cg=$('actionGif'),ce=$('center');
+ if(cfg.center_video_url&&cv.dataset.u!==cfg.center_video_url){cv.dataset.u=cfg.center_video_url;cv.src=cfg.center_video_url;cv.hidden=false;cg.hidden=true;cv.play().catch(()=>{})}
+ ce.classList.toggle('off',String(cfg.animation_enabled).toLowerCase()==='false');
 }
 async function refresh(){try{const r=await fetch('/api/overlay-data/'+encodeURIComponent(matchId),{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Score feed unavailable');let cfg={};try{const c=await fetch('/api/admin-config/'+encodeURIComponent(matchId),{cache:'no-store'});if(c.ok)cfg=await c.json()}catch(e){}render(d,cfg)}catch(e){text('need','FEED: '+e.message)}}
 refresh();setInterval(refresh,3000);
