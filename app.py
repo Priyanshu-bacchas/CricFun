@@ -21,11 +21,19 @@ OC_BASE = os.getenv("OPENCRICKET_BASE_URL", "https://opencricketapi.com").strip(
 PROVIDER = "opencricket" if OC_KEY else "rapidapi"
 LIVE_CACHE_SECONDS = int(os.getenv("LIVE_CACHE_SECONDS", "20"))
 # CricketLiveApi (https://cricketliveapi.com) -- highest priority when CRICKETLIVEAPI_KEY is set.
-CLA_KEY = _clean_key(os.getenv("CRICKETLIVEAPI_KEY", ""))
+def _first_env(*names):
+    for n in names:
+        v = _clean_key(os.getenv(n, ""))
+        if v:
+            return v, n
+    return "", None
+
+CLA_KEY, CLA_KEY_NAME = _first_env("CRICKETLIVEAPI_KEY", "CRICKETLIVEAPI_TOKEN", "CRICKET_LIVE_API_KEY", "CRICKETLIVE_API_KEY", "CLA_API_KEY", "CLA_KEY")
 CLA_BASE = os.getenv("CRICKETLIVEAPI_BASE_URL", "https://cricketliveapi.com/api/v1").strip().rstrip("/")
 if CLA_KEY:
     PROVIDER = "cricketliveapi"
-    KEY_SOURCE = "CRICKETLIVEAPI_KEY"
+    KEY_SOURCE = CLA_KEY_NAME
+print("CricFun provider=%s key_source=%s key_found=%s" % (PROVIDER, KEY_SOURCE, bool(CLA_KEY or OC_KEY or API_KEY)), flush=True)
 CRICBUZZ_HOST = os.getenv("CRICBUZZ_HOST", "cricbuzz-cricket.p.rapidapi.com").strip()
 MATCH_INFO_HOST = os.getenv("MATCH_INFO_HOST", "free-cricbuzz-cricket-api.p.rapidapi.com").strip()
 
@@ -50,6 +58,17 @@ DEMO_OVERLAY_CONFIG = {
     "last_wicket":"N. Dhir • 18 (24)","this_over":"0,1,0,4,0,1",
     "animation_enabled":"true","manual_mode":"true"
 }
+
+def demo_matches(errors):
+    """Demo cards, with the real reason written in the card header so it is visible on the page."""
+    reason = str((errors[0].get("message") if errors else "") or "")[:150]
+    out = []
+    for m in DEMO_MATCHES:
+        c = dict(m)
+        if reason:
+            c["series"] = "DEMO • API problem: " + reason
+        out.append(c)
+    return out
 
 class UpstreamAPIError(Exception):
     def __init__(self, message, status_code=None, code=None):
@@ -119,7 +138,7 @@ def cla_get(path, ttl=10):
             return c["data"]
         raise exc
     try:
-        r = requests.get(CLA_BASE + path, headers={"Authorization": "Bearer " + CLA_KEY, "Accept": "application/json"}, timeout=15)
+        r = requests.get(CLA_BASE + path, headers={"Authorization": "Bearer " + CLA_KEY, "Accept": "application/json", "User-Agent": "Mozilla/5.0 (compatible; CricFun/1.0; +https://cricfun.onrender.com)"}, timeout=15)
     except requests.RequestException:
         return stale_or(UpstreamAPIError("Could not connect to CricketLiveApi."))
     try:
@@ -131,16 +150,19 @@ def cla_get(path, ttl=10):
         msg = body.get("message") or body.get("error")
         if isinstance(msg, (dict, list)):
             msg = str(msg)[:120]
+    snippet = re.sub(r"\s+", " ", (r.text or ""))[:90]
     if r.status_code == 401:
-        raise UpstreamAPIError("CricketLiveApi rejected the token. Check CRICKETLIVEAPI_KEY on Render.", 401)
+        raise UpstreamAPIError("CricketLiveApi rejected the token (401). Check CRICKETLIVEAPI_KEY on Render.", 401)
     if r.status_code == 403:
+        if body is None:
+            raise UpstreamAPIError("CricketLiveApi blocked this request (403, not an API reply: " + snippet + ").", 403)
         raise UpstreamAPIError("CricketLiveApi: token is valid but the account has no active plan (" + str(msg or 403) + "). Activate the free plan in the dashboard.", 403)
     if r.status_code == 404:
         raise UpstreamAPIError("CricketLiveApi has no data for this match yet.", 404)
     if r.status_code == 429:
         return stale_or(UpstreamAPIError("CricketLiveApi quota/rate limit reached. " + str(msg or ""), 429))
     if not r.ok or body is None:
-        return stale_or(UpstreamAPIError("CricketLiveApi error (" + str(r.status_code) + "). " + str(msg or ""), r.status_code))
+        return stale_or(UpstreamAPIError("CricketLiveApi error (" + str(r.status_code) + "). " + str(msg or snippet), r.status_code))
     if isinstance(body, dict) and (body.get("success") is False or str(body.get("status", "")).lower() == "error"):
         return stale_or(UpstreamAPIError("CricketLiveApi: " + str(msg or "request failed"), r.status_code))
     with _CACHE_LOCK:
@@ -250,7 +272,18 @@ def cla_matches():
     errors, groups = [], {}
     for kind, path in (("live", "/cricket/matches/live"), ("upcoming", "/cricket/matches/upcoming"), ("recent", "/cricket/matches/recent")):
         try:
-            groups[kind] = [_cla_item(x, kind) for x in _cla_list(cla_get(path, ttl=CLA_TTL[kind])) if isinstance(x, dict)]
+            raw = _cla_list(cla_get(path, ttl=CLA_TTL[kind]))
+            items, bad, last = [], 0, None
+            for x in raw:
+                if not isinstance(x, dict):
+                    continue
+                try:
+                    items.append(_cla_item(x, kind))
+                except Exception as exc:
+                    bad, last = bad + 1, exc
+            groups[kind] = items
+            if bad and not items:
+                errors.append({"feed": kind, "message": "Could not read %d %s matches (%s: %s)" % (bad, kind, type(last).__name__, last), "status_code": None})
         except UpstreamAPIError as exc:
             errors.append({"feed": kind, "message": str(exc), "status_code": exc.status_code})
             groups[kind] = []
@@ -790,23 +823,29 @@ def get_matches(kind):
 
 def load_match_lists():
     matches, errors = [], []
+    if not (CLA_KEY or OC_KEY or API_KEY):
+        errors = [{"feed": "live", "message": "No API key found on Render. Add CRICKETLIVEAPI_KEY (your Cricket Live API token) in Environment and redeploy.", "status_code": 401}]
+        return demo_matches(errors), errors
     if PROVIDER == "cricketliveapi":
         try:
             matches, errors = cla_matches()
-        except Exception:
-            errors.append({"feed": "live", "message": "Unable to load matches.", "status_code": None})
+        except Exception as exc:
+            print("CricFun cla_matches failed: %s: %s" % (type(exc).__name__, exc), flush=True)
+            errors.append({"feed": "live", "message": "Unable to load matches (%s: %s)." % (type(exc).__name__, exc), "status_code": None})
+        for e in errors:
+            print("CricFun feed error [%s]: %s" % (e.get("feed"), e.get("message")), flush=True)
         if not matches and errors:
-            return DEMO_MATCHES.copy(), errors
+            return demo_matches(errors), errors
         return matches, errors
     if PROVIDER == "opencricket":
         try:
             matches = oc_matches()
         except UpstreamAPIError as exc:
             errors.append({"feed": "live", "message": str(exc), "status_code": exc.status_code})
-        except Exception:
-            errors.append({"feed": "live", "message": "Unable to load matches.", "status_code": None})
+        except Exception as exc:
+            errors.append({"feed": "live", "message": "Unable to load matches (%s: %s)." % (type(exc).__name__, exc), "status_code": None})
         if not matches and errors:
-            return DEMO_MATCHES.copy(), errors
+            return demo_matches(errors), errors
         return matches, errors
     for kind in ("live", "upcoming"):
         try:
@@ -819,7 +858,7 @@ def load_match_lists():
     matches = list(unique.values())
     # Demo data is used only when both real feeds failed or returned no matches.
     if not matches and errors:
-        return DEMO_MATCHES.copy(), errors
+        return demo_matches(errors), errors
     return matches, errors
 
 def get_match_info(match_id):
